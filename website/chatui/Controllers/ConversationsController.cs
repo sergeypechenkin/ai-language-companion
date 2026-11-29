@@ -25,14 +25,16 @@ public class ConversationsController(
 
         var conversations = sessions.ListConversations(me.Id);
 
-        var response = conversations.Select(c =>
+        var response = new List<ConversationSummary>(conversations.Count);
+        foreach (var c in conversations)
         {
-            var peer = c.UserAId == me.Id ? c.UserB : c.UserA;
-            return new ConversationSummary(
+            var cached = c.UserAId == me.Id ? c.UserB : c.UserA;
+            var peer = await profiles.GetByIdAsync(cached.Id, cancellationToken).ConfigureAwait(false) ?? cached;
+            response.Add(new ConversationSummary(
                 c.Id,
                 new PeerRef(peer.Id, peer.DisplayName, peer.PreferredLanguage),
-                sessions.LastActivity(c.Id));
-        }).ToList();
+                sessions.LastActivity(c.Id)));
+        }
 
         return Ok(response);
     }

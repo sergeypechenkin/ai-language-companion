@@ -87,8 +87,8 @@ The Voice Agent definition is stored in `azure.yaml` as `translator-voice`, `kin
 
 The web application receives:
 
-- `ChatApi__FoundryVoiceEnabled=true`
-- `ChatApi__FoundryVoiceAgentName=agent-aitr-prod-swe-001`
+- `FoundryVoiceEnabled=true`
+- `FoundryVoiceAgentName=agent-aitr-prod-swe-001`
 - the Foundry project endpoint from the deployed project
 - Table Storage endpoint and table names
 - Key Vault references for provider secrets

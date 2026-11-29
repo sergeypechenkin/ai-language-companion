@@ -12,6 +12,7 @@ class PcmProcessor extends AudioWorkletProcessor {
     this._targetRate = 16000;
     this._ratio = sampleRate / this._targetRate;
     this._buf = [];
+    this._sourceOffset = 0;
     this.port.onmessage = (e) => {
       if (e.data?.type === 'flush') {
         this.emitFrame();
@@ -44,11 +45,12 @@ class PcmProcessor extends AudioWorkletProcessor {
   }
 
   emitFrame() {
-    const target = Math.floor(this._buf.length / this._ratio);
+    const available = Math.max(0, this._buf.length - this._sourceOffset);
+    const target = Math.floor(available / this._ratio);
     if (target === 0) return;
     const out = new Int16Array(target);
     for (let i = 0; i < target; i++) {
-      const srcIdx = i * this._ratio;
+      const srcIdx = this._sourceOffset + (i * this._ratio);
       const srcFloor = Math.floor(srcIdx);
       const frac = srcIdx - srcFloor;
       const a = this._buf[srcFloor] ?? 0;
@@ -58,8 +60,11 @@ class PcmProcessor extends AudioWorkletProcessor {
       const s = Math.max(-1, Math.min(1, sample));
       out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
     }
-    // Drop the consumed source samples.
-    this._buf.splice(0, Math.floor(target * this._ratio));
+    // Drop consumed whole samples while retaining the fractional phase.
+    const consumed = this._sourceOffset + (target * this._ratio);
+    const consumedWhole = Math.floor(consumed);
+    this._sourceOffset = consumed - consumedWhole;
+    this._buf.splice(0, consumedWhole);
     this.port.postMessage(out.buffer, [out.buffer]);
   }
 }

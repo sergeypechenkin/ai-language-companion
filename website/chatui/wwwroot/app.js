@@ -3,6 +3,7 @@
 // and Neural TTS, and the Azure Web PubSub client for meeting fan-out.
 
 import { GuidedTraining } from './training-guided.js?v=2';
+import { Coach } from './coach.js?v=1';
 
 const LANGUAGES = [
   { code: 'en', name: 'English',           stt: 'en-US', voice: 'en-US-EmmaMultilingualNeural', voices: { female: 'en-US-EmmaMultilingualNeural',  male: 'en-US-AndrewMultilingualNeural' } },
@@ -170,6 +171,7 @@ const api = {
   makeSummary: (id, b)          => api._req(`/api/meetings/${id}/summary`, { method: 'POST', body: b }),
   inboxToken:  ()               => api._req('/api/wps/inbox'),
   translate:   (text, to, from, soften) => api._req('/api/translate', { method: 'POST', body: { text, to, from: from ?? null, soften: soften ?? false } }),
+  coach:       (text, language) => api._req('/api/coach', { method: 'POST', body: { text, language } }),
   ttsSynth:    (text, voice, signal)    => {
     const headers = { 'Content-Type': 'application/json' };
     const dev = currentDevPersona();
@@ -233,6 +235,11 @@ const addRoute = (regex, handler) => routes.push({ regex, handler });
 
 addRoute(/^#\/talk$/, () => showTalk());
 addRoute(/^#\/training$/, () => showTraining());
+addRoute(/^#\/coach$/, async () => {
+  if (talkActive || talkStarting) await stopTalk();
+  await stopTraining();
+  show('coach');
+});
 addRoute(/^#?\/?$/, () => showTalk());
 
 const currentPath = () => window.location.hash || window.location.pathname;
@@ -248,15 +255,19 @@ window.addEventListener('hashchange', route);
 window.addEventListener('popstate', route);
 
 // -------- Screens --------
-const screens = ['loading', 'signin', 'access-denied', 'load-error', 'talk', 'training', 'chats', 'meetings', 'meeting-room', 'join'];
+const screens = ['loading', 'signin', 'access-denied', 'load-error', 'talk', 'coach', 'training', 'chats', 'meetings', 'meeting-room', 'join'];
 function show(name) {
+  if (name !== 'coach') coach.stop();
   screens.forEach(s => document.getElementById('screen-' + s).hidden = s !== name);
   document.querySelectorAll('#tabs a').forEach(a => {
     a.classList.toggle('active',
       (name === 'talk' && a.dataset.tab === 'talk') ||
+      (name === 'coach' && a.dataset.tab === 'coach') ||
       (name === 'training' && a.dataset.tab === 'training'));
   });
 }
+
+const coach = new Coach({ improve: (text, language) => api.coach(text, language) });
 
 // -------- Chats --------
 async function showChats(peerId = null) {

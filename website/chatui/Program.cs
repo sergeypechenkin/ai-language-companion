@@ -13,6 +13,8 @@ using chatui.Data;
 using Azure.Data.Tables;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
+using Azure.AI.Extensions.OpenAI;
+using Microsoft.Extensions.AI;
 
 if (args is ["--initialize-services", var servicesInputPath])
 {
@@ -122,6 +124,18 @@ builder.Services.AddSingleton((provider) =>
 });
 
 builder.Services.AddSingleton<FoundryAgentResolver>();
+
+#pragma warning disable OPENAI001
+#pragma warning disable MAAI001
+builder.Services.AddKeyedSingleton<IChatClient>("coach", (provider, _) =>
+{
+    var model = provider.GetRequiredService<IOptions<ChatApiOptions>>().Value.CoachModelDeploymentName;
+    return provider.GetRequiredService<AIProjectClient>().ProjectOpenAIClient
+        .GetProjectResponsesClientForModel(model)
+        .AsIChatClientWithStoredOutputDisabled(model);
+});
+#pragma warning restore OPENAI001
+#pragma warning restore MAAI001
 
 builder.Services.AddSingleton(provider =>
 {

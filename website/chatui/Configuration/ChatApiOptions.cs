@@ -4,6 +4,9 @@ namespace chatui.Configuration;
 
 public class ChatApiOptions
 {
+    [Required]
+    public string CoachModelDeploymentName { get; init; } = "agent-model";
+
     public bool TrainingGuidedEnabled { get; init; }
     public string[] TrainingMemberObjectIds { get; init; } = [];
 

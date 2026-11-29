@@ -34,6 +34,23 @@ The production deployment uses public HTTPS service endpoints without private en
 
 ## Authentication and authorization
 
+Coach is integrated into the existing Translator SPA, preserving Talk, Training, meeting and invitation APIs. `POST /api/coach` requires the existing invited-user context, validates the 8000-character limit and target language, and uses the managed-identity Foundry client with stored output disabled. `CoachModelDeploymentName` defaults to the already deployed `agent-model`. Errors are logged without recording input text; responses use `Cache-Control: no-store`. Dictation and playback use browser speech APIs, with explicit errors and a typed-input fallback.
+
+### Coach deployment — 2026-11-29
+
+The merged `main` branch contained the basic Foundry reference UI, not the full Translator application. With operator approval, Coach was integrated on `feat/translator-coach-integration` from the full Translator branch instead of replacing production with the basic UI.
+
+- `dotnet test .\website\chatui.Tests\chatui.Tests.csproj --no-restore --filter "FullyQualifiedName~CoachControllerTests|FullyQualifiedName~ConsumerIdentityTests|FullyQualifiedName~FoundryVoiceControllerTests"` — passed, 24 tests.
+- `node --test <all website/chatui.Tests/*.test.cjs>` — passed, 15 tests.
+- `dotnet publish .\website\chatui\chatui.csproj -c Release --no-restore -o <session>\files\translator-coach-publish` — passed.
+- Deployment used the documented App Service ZIP recipe, not `azd deploy`, because `azure.yaml` describes the separate voice-agent lifecycle. The CLI deployment returned SCM 403; explicitly scoped Entra authentication to the production subscription succeeded through Kudu ZIP deployment. Final deployment `152fad3c-c68f-4633-b482-0f0b7d8a0009` reports status 4, complete and active.
+- Live testing found that the Responses chat adapter also requires its default model argument; both the Responses client and adapter now receive `CoachModelDeploymentName`.
+- Production root returned HTTP 200. Coach, Talk and Training screens remain present; deployed JavaScript matches the packaged source. Unauthenticated `/api/me` and `/api/coach` requests return 401.
+- An operator-approved authenticated synthetic request returned HTTP 200 and corrected `I has a meeting tomorrow.` to `I have a meeting tomorrow.`, with `Cache-Control: no-store`.
+- No infrastructure, agent, identity or RBAC changes were deployed. Existing dependency advisory `GHSA-g94r-2vxg-569j` remains unchanged. Microphone capture and live meeting/Training flows still require human acceptance testing.
+
+Application URL: https://app-aitr-prod-swe-001-ascye7ghgvhvdkcd.swedencentral-01.azurewebsites.net/
+
 App Service Authentication v2 exposes provider-specific Microsoft and Google login endpoints. Microsoft organizational and personal accounts are enabled first; Google remains disabled until an operator supplies its OAuth client ID and secret securely. The Microsoft app registration must enable web ID-token issuance because Easy Auth uses the hybrid `code id_token` authorization flow.
 
 The application normalizes each authenticated principal as provider, issuer, and stable subject. It performs invite-only authorization against Table Storage and never merges profiles by email. Email is used only to claim an explicit operator-created invitation. Protected HTTP and WebSocket routes enforce authorization in the application so the public login selector can load anonymously.

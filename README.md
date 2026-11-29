@@ -5,6 +5,7 @@ Multilingual chat and on-site meeting translator hosted on Azure and powered by 
 - **Personal chat** — pick a peer, type or dictate a message, and receive a translation in the peer's language. Conversation state is transient; only invited user profiles and language preferences are persisted.
 - **On-site meetings** — the initiator creates a meeting and gets a QR code and a shareable link. Guests scan/click, sign in, pick their language, and start receiving real-time translated speech in their own language via Web PubSub + Neural TTS. Each participant only sees their language stream.
 - **Foundry agent** — Microsoft Foundry (`agent-model`, currently `gpt-5.4-mini`) is used for meeting-summary generation and best-effort "who is being addressed" inference. Translation itself is done by Azure AI Translator (text) and Azure AI Speech Translation (voice). Training uses the separate realtime model.
+- **Coach** — invited users can type or dictate text and rewrite it naturally in a chosen language. Coach uses the existing `agent-model` Foundry deployment (override with `CoachModelDeploymentName`) without storing responses. Browser dictation/playback support varies; typed input remains available.
 
 Full design (schema, REST API, WPS protocol, JWT claims, sequence diagrams): [`docs/translator-design.md`](./docs/translator-design.md).
 

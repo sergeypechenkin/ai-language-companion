@@ -22,13 +22,14 @@
 
   <link rel="stylesheet" href="/style.css?v=52" />
   <script src="https://aka.ms/csspeech/jsbrowserpackageraw" defer></script>
-  <script type="module" src="/app.js?v=54" defer></script>
+  <script type="module" src="/app.js?v=55" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><span class="glyph">🌐</span><strong>AI Translator</strong></div>
     <nav class="tabs" id="tabs" aria-label="Main navigation" hidden>
       <a href="#/talk" data-tab="talk">Talk</a>
+      <a href="#/coach" data-tab="coach">Coach</a>
       <a href="#/training" data-tab="training" hidden>Training</a>
     </nav>
     <div class="me" id="me" hidden>
@@ -123,6 +124,34 @@
       </div>
 
       <div class="subtitles" id="talk-timeline"><div class="muted center">Nothing yet.</div></div>
+    </section>
+
+    <section class="screen" id="screen-coach" hidden>
+      <h2>Language coach</h2>
+      <p class="muted">Type or dictate a message, then rewrite it naturally in your chosen language.</p>
+      <form id="coach-form">
+        <label for="coach-language">Target language</label>
+        <select id="coach-language"></select>
+        <label for="coach-speech-language">Dictation language</label>
+        <select id="coach-speech-language"></select>
+        <label for="coach-input">Your text</label>
+        <textarea id="coach-input" rows="6" maxlength="8000" required></textarea>
+        <div class="actions">
+          <button class="btn" type="button" id="coach-record">Start dictation</button>
+          <button class="btn primary" type="submit" id="coach-send">Improve text</button>
+        </div>
+      </form>
+      <p id="coach-status" role="status" aria-live="polite"></p>
+      <div id="coach-result" hidden>
+        <h3>Original</h3>
+        <p id="coach-original"></p>
+        <h3>Improved</h3>
+        <p id="coach-improved"></p>
+        <div class="actions">
+          <button class="btn" type="button" id="coach-play">Play</button>
+          <button class="btn" type="button" id="coach-stop" disabled>Stop playback</button>
+        </div>
+      </div>
     </section>
 
     <section class="screen" id="screen-training" hidden>

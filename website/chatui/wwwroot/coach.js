@@ -19,7 +19,13 @@ export class Coach {
       }
     }
     let recognition, recording = false, processing = false, dictated = false;
-    let resultLanguage = '', playbackId = 0, playbackTimer;
+    const voices = {
+      'en-US': 'en-US-AvaMultilingualNeural', 'es-ES': 'es-ES-ElviraNeural',
+      'fr-FR': 'fr-FR-DeniseNeural', 'de-DE': 'de-DE-KatjaNeural',
+      'it-IT': 'it-IT-ElsaNeural', 'pt-BR': 'pt-BR-FranciscaNeural',
+      'ja-JP': 'ja-JP-NanamiNeural', 'zh-CN': 'zh-CN-XiaoxiaoNeural',
+    };
+    let resultLanguage = '', playbackId = 0, controller, audio, audioUrl, blocked = false;
     const update = () => {
       send.disabled = processing || recording || !input.value.trim();
       record.disabled = processing || !Recognition;
@@ -31,49 +37,106 @@ export class Coach {
     };
     const stopPlayback = () => {
       playbackId++;
-      clearTimeout(playbackTimer);
-      if (!stop.disabled) window.speechSynthesis?.cancel();
+      controller?.abort();
+      controller = null;
+      if (audio) {
+        audio.onplaying = audio.onended = audio.onerror = null;
+        audio.pause();
+        audio = null;
+      }
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      audioUrl = null;
+      blocked = false;
       stop.disabled = true;
       update();
     };
-    const playResult = (automatic = false) => {
+    const playResult = async (automatic = false) => {
+      if (audio && blocked) {
+        const id = playbackId;
+        blocked = false;
+        stop.disabled = false;
+        update();
+        try {
+          await audio.play();
+        } catch (error) {
+          if (id !== playbackId || error?.name === 'AbortError') return;
+          if (error?.name === 'NotAllowedError') {
+            blocked = true;
+            stop.disabled = true;
+            update();
+            status.textContent = 'Playback was blocked by the browser. Press Play to listen.';
+          } else {
+            stopPlayback();
+            status.textContent = 'Playback failed. Press Play to try again; your text is retained.';
+          }
+        }
+        return;
+      }
       stopPlayback();
-      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
-        status.textContent = 'Playback is not supported in this browser.';
+      const voice = voices[resultLanguage];
+      if (!voice) {
+        status.textContent = 'No Azure neural voice is available for this language.';
         return;
       }
       const id = playbackId;
-      const utterance = new window.SpeechSynthesisUtterance($('coach-improved').textContent);
-      utterance.lang = resultLanguage;
+      const text = $('coach-improved').textContent;
+      let offset = 0;
+      controller = new AbortController();
       stop.disabled = false;
       update();
       status.textContent = 'Starting playback...';
-      utterance.onstart = () => {
-        if (id !== playbackId) return;
-        clearTimeout(playbackTimer);
-        status.textContent = 'Playing.';
-      };
-      utterance.onend = () => {
+      const fail = () => {
         if (id !== playbackId) return;
         stopPlayback();
-        status.textContent = 'Playback finished.';
+        status.textContent = 'Playback failed. Press Play to try again; your text is retained.';
       };
-      utterance.onerror = () => {
-        if (id !== playbackId) return;
-        stopPlayback();
-        status.textContent = 'Playback failed. Press Play to try again.';
-      };
-      try {
-        playbackTimer = setTimeout(() => {
-          if (id !== playbackId) return;
+      const playNext = async () => {
+        if (audio) {
+          audio.onplaying = audio.onended = audio.onerror = null;
+          audio.pause();
+          audio = null;
+        }
+        if (audioUrl) URL.revokeObjectURL(audioUrl);
+        audioUrl = null;
+        while (offset < text.length && !text.slice(offset, offset + 800).trim()) offset += 800;
+        if (offset >= text.length) {
           stopPlayback();
-          status.textContent = automatic ? 'Autoplay unavailable. Press Play to listen.' : 'Playback could not start. Press Play to try again.';
-        }, 3000);
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        stopPlayback();
-        status.textContent = 'Playback failed. Press Play to try again.';
-      }
+          status.textContent = 'Playback finished.';
+          return;
+        }
+        let end = Math.min(offset + 800, text.length);
+        if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+        const chunk = text.slice(offset, end);
+        offset = end;
+        try {
+          const response = await fetch('/api/speech/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: chunk, language: resultLanguage, voice }),
+            signal: controller.signal,
+          });
+          if (id !== playbackId) return;
+          if (!response.ok) return fail();
+          const blob = await response.blob();
+          if (id !== playbackId) return;
+          audioUrl = URL.createObjectURL(blob);
+          audio = new Audio(audioUrl);
+          audio.onplaying = () => { if (id === playbackId) status.textContent = 'Playing.'; };
+          audio.onended = () => { if (id === playbackId) playNext(); };
+          audio.onerror = fail;
+          await audio.play();
+        } catch (error) {
+          if (id !== playbackId) return;
+          if (error?.name === 'AbortError') return;
+          if (error?.name === 'NotAllowedError' && audio) {
+            blocked = true;
+            stop.disabled = true;
+            update();
+            status.textContent = automatic ? 'Autoplay unavailable. Press Play to listen.' : 'Playback was blocked by the browser. Press Play to listen.';
+          } else fail();
+        }
+      };
+      await playNext();
     };
     this.stop = () => {
       if (recording) recognition.stop();

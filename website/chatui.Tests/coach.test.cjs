@@ -20,8 +20,8 @@ function setup(improve = async () => ({ data: 'Improved' }), speech = true) {
   element('coach-stop').disabled = true;
   element('coach-result').hidden = true;
   let recognition;
-  const spoken = [];
-  const timers = new Map();
+  const spoken = [], requests = [], revoked = [];
+  let play = () => Promise.resolve();
   const context = vm.createContext({
     document: { getElementById: element, createElement: () => ({}) },
     window: {
@@ -31,16 +31,24 @@ function setup(improve = async () => ({ data: 'Improved' }), speech = true) {
         start() {}
         stop() { this.onend(); }
       } : undefined,
-      SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
-      speechSynthesis: { speak: utterance => spoken.push(utterance), cancel() {} },
     },
-    setTimeout: fn => { timers.set(timers.size + 1, fn); return timers.size; },
-    clearTimeout: id => timers.delete(id),
+    AbortController,
+    fetch: async (url, options) => {
+      requests.push({ url, ...options });
+      return { ok: true, blob: async () => ({}) };
+    },
+    URL: { createObjectURL: () => `blob:${requests.length}`, revokeObjectURL: url => revoked.push(url) },
+    Audio: class {
+      constructor(url) { this.url = url; spoken.push(this); }
+      play() { return play(); }
+      pause() {}
+    },
   });
   vm.runInContext(source, context);
   const coach = new context.Coach({ improve });
   const submit = () => element('coach-form').listeners.submit({ preventDefault() {} });
-  return { element, submit, coach, spoken, recognition: () => recognition, timers };
+  return { element, submit, coach, spoken, requests, revoked, recognition: () => recognition,
+    setPlay: fn => { play = fn; }, tick: () => new Promise(resolve => setImmediate(resolve)) };
 }
 
 test('typed input works without browser dictation and renders output as text', async () => {
@@ -95,21 +103,56 @@ test('duplicate submissions and submissions during dictation are blocked', async
 });
 
 test('dictated input autoplays only when Coach is visible', async () => {
-  const { element, submit, recognition, spoken, coach, timers } = setup();
+  const { element, submit, recognition, spoken, coach, tick } = setup();
   element('coach-record').listeners.click();
   const result = [{ transcript: 'Dictated' }];
   result.isFinal = true;
   recognition().onresult({ resultIndex: 0, results: [result] });
   recognition().stop();
   await submit();
+  await tick();
   assert.equal(spoken.length, 1);
-  spoken[0].onstart();
-  assert.equal(timers.size, 0);
+  spoken[0].onplaying();
   coach.stop();
   assert.equal(element('coach-stop').disabled, true);
   element('screen-coach').hidden = true;
   await submit();
   assert.equal(spoken.length, 1);
+});
+
+test('neural playback retries blocked audio without resynthesizing', async () => {
+  const { element, submit, spoken, requests, setPlay, tick } = setup();
+  element('coach-input').value = 'Hello';
+  await submit();
+  setPlay(() => Promise.reject(Object.assign(new Error(), { name: 'NotAllowedError' })));
+  element('coach-play').listeners.click();
+  await tick();
+  assert.match(element('coach-status').textContent, /blocked/);
+  setPlay(() => Promise.resolve());
+  element('coach-play').listeners.click();
+  await tick();
+  assert.equal(requests.length, 1);
+  assert.equal(spoken.length, 1);
+  assert.equal(JSON.parse(requests[0].body).voice, 'en-US-AvaMultilingualNeural');
+});
+
+test('long results are synthesized completely in bounded chunks', async () => {
+  const text = 'x'.repeat(799) + '😀' + 'y'.repeat(801);
+  const { element, submit, spoken, requests, revoked, tick } = setup(async () => ({ data: text }));
+  element('coach-input').value = 'Hello';
+  await submit();
+  element('coach-play').listeners.click();
+  await tick();
+  while (requests.map(request => JSON.parse(request.body).text).join('').length < text.length) {
+    spoken.at(-1).onended();
+    await tick();
+  }
+  const chunks = requests.map(request => JSON.parse(request.body).text);
+  assert.equal(chunks.join(''), text);
+  assert.ok(chunks.every(chunk => chunk.length <= 800));
+  spoken.at(-1).onended();
+  assert.equal(element('coach-status').textContent, 'Playback finished.');
+  assert.equal(revoked.length, chunks.length);
 });
 
 test('leaving Coach stops recording and prevents stale playback events', async () => {

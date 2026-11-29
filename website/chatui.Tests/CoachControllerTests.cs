@@ -54,6 +54,8 @@ public sealed class CoachControllerTests
         Assert.Equal("no-store", controller.Response.Headers.CacheControl);
         Assert.Contains("French", client.Messages[0].Text);
         Assert.Equal("  original text  ", client.Messages[1].Text);
+        Assert.Equal(ReasoningEffort.Low, client.Options?.Reasoning?.Effort);
+        Assert.Contains("model;dur=", controller.Response.Headers["Server-Timing"].ToString());
         Assert.Contains("\"data\":\"Improved\"", System.Text.Json.JsonSerializer.Serialize(result.Value));
     }
 
@@ -96,6 +98,7 @@ public sealed class CoachControllerTests
     {
         public int Calls { get; private set; }
         public List<ChatMessage> Messages { get; private set; } = [];
+        public ChatOptions? Options { get; private set; }
         public string Output { get; init; } = "Improved";
         public Exception? Failure { get; init; }
         public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
@@ -103,6 +106,7 @@ public sealed class CoachControllerTests
             cancellationToken.ThrowIfCancellationRequested();
             Calls++;
             Messages = messages.ToList();
+            Options = options;
             if (Failure is not null) throw Failure;
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, Output)));
         }

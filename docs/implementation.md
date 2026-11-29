@@ -34,7 +34,7 @@ The production deployment uses public HTTPS service endpoints without private en
 
 ## Authentication and authorization
 
-Coach is integrated into the existing Translator SPA, preserving Talk, Training, meeting and invitation APIs. `POST /api/coach` requires the existing invited-user context, validates the 8000-character limit and target language, and uses the managed-identity Foundry client with stored output disabled. `CoachModelDeploymentName` defaults to the already deployed `agent-model`. Errors are logged without recording input text; responses use `Cache-Control: no-store`. Dictation and playback use browser speech APIs, with explicit errors and a typed-input fallback.
+Coach is integrated into the existing Translator SPA, preserving Talk, Training, meeting and invitation APIs. `POST /api/coach` requires the existing invited-user context, validates the 8000-character limit and target language, and uses the managed-identity Foundry client with stored output disabled and low reasoning effort. `CoachModelDeploymentName` defaults to the already deployed `agent-model`. Errors and timing are logged without recording input text; responses use `Cache-Control: no-store` and include `Server-Timing`. Dictation uses browser speech APIs with a typed-input fallback. Playback uses the authenticated Azure Neural TTS endpoint, splitting long results into segments of at most 800 characters.
 
 ### Coach deployment — 2026-11-29
 

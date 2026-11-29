@@ -4,8 +4,20 @@ namespace chatui.Configuration;
 
 public class ChatApiOptions
 {
+    [Required]
+    public string CoachModelDeploymentName { get; init; } = "agent-model";
+
+    public bool TrainingGuidedEnabled { get; init; }
+    public string[] TrainingMemberObjectIds { get; init; } = [];
+
     [Url]
     public string AIProjectEndpoint { get; init; } = default!;
+
+    [Url]
+    public string? AIGatewayProjectEndpoint { get; init; }
+
+    public string EffectiveAIProjectEndpoint =>
+        string.IsNullOrWhiteSpace(AIGatewayProjectEndpoint) ? AIProjectEndpoint : AIGatewayProjectEndpoint;
 
     [Required]
     public string AIAgentId { get; init; } = default!;
@@ -13,7 +25,7 @@ public class ChatApiOptions
     [Required]
     public string AIAgentVersion { get; init; } = default!;
 
-    public string? CoachAgentId { get; init; }
+    public bool FoundryVoiceEnabled { get; init; }
 
-    public string? CoachAgentVersion { get; init; }
+    public string? FoundryVoiceAgentName { get; init; }
 }

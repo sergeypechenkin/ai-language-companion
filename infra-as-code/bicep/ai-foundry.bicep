@@ -6,7 +6,7 @@ param location string = resourceGroup().location
 
 @description('This is the base name for each Azure resource name (6-8 chars)')
 @minLength(6)
-@maxLength(8)
+@maxLength(20)
 param baseName string
 
 @description('The name of the workload\'s existing Log Analytics workspace.')
@@ -18,13 +18,13 @@ param logAnalyticsWorkspaceName string
 @minLength(36)
 param foundryPortalUserPrincipalId string
 
-var foundryName = 'aif${baseName}'
+var foundryName = contains(baseName, '-') ? 'ai-${baseName}' : 'aif${baseName}'
 
 // ---- Existing resources ----
 
-@description('Existing: Built-in Cognitive Services User role.')
-resource cognitiveServicesUserRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' existing = {
-  name: 'a97b65f3-24c7-4388-baec-2e87135dc908'
+@description('Existing: Built-in Azure AI User role for Foundry project and agent data-plane operations.')
+resource azureAiUserRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' existing = {
+  name: '53ca6127-db72-4b80-b1b0-d745d6d5456d'
   scope: subscription()
 }
 
@@ -51,7 +51,7 @@ resource foundry 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
     allowProjectManagement: true // Microsoft Foundry account + projects
     disableLocalAuth: true
     networkAcls: {
-      bypass: 'AzureServices'
+      bypass: 'None'
       ipRules: []
       defaultAction: 'Allow'
       virtualNetworkRules: []
@@ -69,22 +69,81 @@ resource foundry 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
     properties: {
       model: {
         format: 'OpenAI'
-        name: 'gpt-4.1'
-        version: '2025-04-14'  // Use a model version available in your region.
+        name: 'gpt-5.4-mini'
+        version: '2026-03-17'
       }
       versionUpgradeOption: 'NoAutoUpgrade' // Production deployments should not auto-upgrade models.  Testing compatibility is important.
+    }
+  }
+
+  @description('Speech-to-speech model required by Start talking at /api/speech/translate-live.')
+  resource translationModel 'deployments' = {
+    name: 'gpt-realtime-translate'
+    dependsOn: [
+      model
+    ]
+    sku: {
+      capacity: 1
+      name: 'GlobalStandard'
+    }
+    properties: {
+      model: {
+        format: 'OpenAI'
+        name: 'gpt-realtime-translate'
+        version: '2026-05-06'
+      }
+      versionUpgradeOption: 'NoAutoUpgrade'
+    }
+  }
+
+  @description('Realtime speech model used by the restricted English Training mode.')
+  resource trainingModel 'deployments' = {
+    name: 'gpt-realtime-2.1'
+    dependsOn: [
+      translationModel
+    ]
+    sku: {
+      capacity: 1
+      name: 'GlobalStandard'
+    }
+    properties: {
+      model: {
+        format: 'OpenAI'
+        name: 'gpt-realtime-2.1'
+        version: '2026-07-07'
+      }
+      versionUpgradeOption: 'NoAutoUpgrade'
+    }
+  }
+
+  resource transcriptionModel 'deployments' = {
+    name: 'gpt-live-transcribe'
+    dependsOn: [
+      trainingModel
+    ]
+    sku: {
+      capacity: 1
+      name: 'GlobalStandard'
+    }
+    properties: {
+      model: {
+        format: 'OpenAI'
+        name: 'gpt-live-transcribe'
+        version: '2026-07-28'
+      }
+      versionUpgradeOption: 'NoAutoUpgrade'
     }
   }
 }
 
 // Role assignments
 
-@description('Assign yourself to have access to the Foundry portal.')
-resource cognitiveServicesUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(foundry.id, cognitiveServicesUserRole.id, foundryPortalUserPrincipalId)
+@description('Assign the deployer Azure AI User for Foundry portal and agent lifecycle operations.')
+resource azureAiUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(foundry.id, azureAiUserRole.id, foundryPortalUserPrincipalId)
   scope: foundry
   properties: {
-    roleDefinitionId: cognitiveServicesUserRole.id
+    roleDefinitionId: azureAiUserRole.id
     principalId: foundryPortalUserPrincipalId
     principalType: 'User'
   }
@@ -109,7 +168,7 @@ resource azureDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-prev
       }
       {
         category: 'RequestResponse'
-        enabled: true
+        enabled: false
         retentionPolicy: {
           enabled: false
           days: 0
@@ -125,7 +184,7 @@ resource azureDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-prev
       }
       {
         category: 'Trace'
-        enabled: true
+        enabled: false
         retentionPolicy: {
           enabled: false
           days: 0

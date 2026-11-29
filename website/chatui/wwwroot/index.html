@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#059669" />
+  <title>AI Translator</title>
+
+  <!-- Favicon (browser tab). -->
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+
+  <!-- PWA (Android / Chrome / Edge) — Add to Home Screen prompt uses this. -->
+  <link rel="manifest" href="/manifest.json?v=2" />
+
+  <!-- iOS Safari — Add to Home Screen. Without these, the site launches
+       inside Safari chrome instead of full-screen standalone mode. -->
+  <link rel="apple-touch-icon" href="/icon-180.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="AI Translator" />
+
+  <link rel="stylesheet" href="/style.css?v=52" />
+  <script src="https://aka.ms/csspeech/jsbrowserpackageraw" defer></script>
+  <script type="module" src="/app.js?v=55" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="glyph">🌐</span><strong>AI Translator</strong></div>
+    <nav class="tabs" id="tabs" aria-label="Main navigation" hidden>
+      <a href="#/talk" data-tab="talk">Talk</a>
+      <a href="#/coach" data-tab="coach">Coach</a>
+      <a href="#/training" data-tab="training" hidden>Training</a>
+    </nav>
+    <div class="me" id="me" hidden>
+      <a href="#" id="dev-badge" class="pill accent" hidden title="Test persona"></a>
+      <span id="me-name"></span>
+      <span class="muted small">My language</span>
+      <select id="me-language" title="Your language for bidirectional translation" aria-label="My language"></select>
+      <a class="btn" href="/.auth/logout?post_logout_redirect_uri=/">Sign out</a>
+    </div>
+  </header>
+
+  <main id="app">
+    <!-- Loading skeleton until /api/me resolves. -->
+    <section class="screen center" id="screen-loading">
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="muted">Loading your profile…</p>
+    </section>
+
+    <section class="screen" id="screen-signin" hidden>
+      <h1>Sign in required</h1>
+      <p>Sign in with an invited Microsoft or Google account to use the translator.</p>
+      <div class="actions">
+        <a class="btn primary" href="/.auth/login/aad?post_login_redirect_uri=/">Sign in with Microsoft</a>
+        <a class="btn" href="/.auth/login/google?post_login_redirect_uri=/">Sign in with Google</a>
+      </div>
+      <details class="muted">
+        <summary>Or configure DevAuth (developers)</summary>
+        <p class="hint">Set <code>DevAuth__Enabled=true</code> and related values in <code>appsettings.Development.json</code> or App Service settings.</p>
+      </details>
+    </section>
+
+    <section class="screen" id="screen-access-denied" hidden>
+      <h1>Access not provisioned</h1>
+      <p id="access-denied-message">This account cannot access the application.</p>
+      <a class="btn" href="/.auth/logout?post_logout_redirect_uri=/">Sign out</a>
+    </section>
+
+    <section class="screen" id="screen-load-error" hidden>
+      <h1>Unable to load your profile</h1>
+      <p id="load-error-message" role="alert"></p>
+      <a class="btn primary" href="">Retry</a>
+    </section>
+
+    <section class="screen" id="screen-talk" hidden>
+      <div class="row-between">
+        <h2>Live conversation</h2>
+        <span class="pill" id="talk-status">Idle</span>
+      </div>
+      <p class="muted small">
+        Set <strong>My language</strong>, then speak naturally. Other languages are translated for you;
+        your replies are translated into English or the last language spoken by the other person.
+      </p>
+
+      <button class="mic-big" id="talk-mic">
+        <span class="mic-icon">🎙️</span>
+        <span class="mic-label">Start talking</span>
+      </button>
+      <div class="talk-hint muted small" id="talk-hint">Press <strong>Start talking</strong> and grant microphone access.</div>
+
+      <div class="talk-toolbar">
+        <button class="tool-row" type="button" id="talk-mic-device">
+          <span class="tool-icon">🎤</span>
+          <span class="tool-body">
+            <span class="tool-title">Microphone</span>
+            <span class="tool-desc" id="talk-mic-device-desc">Tap to choose which microphone to use</span>
+          </span>
+          <span class="tool-chev">›</span>
+        </button>
+        <button class="tool-row" type="button" id="talk-mode">
+          <span class="tool-icon">🧠</span>
+          <span class="tool-body">
+            <span class="tool-title">Recognition mode</span>
+            <span class="tool-desc" id="talk-mode-desc">Ultra-fast voice (GPT S2S)</span>
+          </span>
+          <span class="tool-chev">›</span>
+        </button>
+        <button class="tool-row" type="button" id="talk-tts">
+          <span class="tool-icon">🔈</span>
+          <span class="tool-body">
+            <span class="tool-title">Speak translations</span>
+            <span class="tool-desc">Play voice replies through your speaker</span>
+          </span>
+          <span class="tool-toggle" data-on="true">On</span>
+        </button>
+        <button class="tool-row" type="button" id="talk-clear">
+          <span class="tool-icon">🧹</span>
+          <span class="tool-body">
+            <span class="tool-title">Clear conversation</span>
+            <span class="tool-desc">Remove all messages from this screen</span>
+          </span>
+        </button>
+      </div>
+
+      <div class="subtitles" id="talk-timeline"><div class="muted center">Nothing yet.</div></div>
+    </section>
+
+    <section class="screen" id="screen-coach" hidden>
+      <h2>Language coach</h2>
+      <p class="muted">Type or dictate a message, then rewrite it naturally in your chosen language.</p>
+      <form id="coach-form">
+        <label for="coach-language">Target language</label>
+        <select id="coach-language"></select>
+        <label for="coach-speech-language">Dictation language</label>
+        <select id="coach-speech-language"></select>
+        <label for="coach-input">Your text</label>
+        <textarea id="coach-input" rows="6" maxlength="8000" required></textarea>
+        <div class="actions">
+          <button class="btn" type="button" id="coach-record">Start dictation</button>
+          <button class="btn primary" type="submit" id="coach-send">Improve text</button>
+        </div>
+      </form>
+      <p id="coach-status" role="status" aria-live="polite"></p>
+      <div id="coach-result" hidden>
+        <h3>Original</h3>
+        <p id="coach-original"></p>
+        <h3>Improved</h3>
+        <p id="coach-improved"></p>
+        <div class="actions">
+          <button class="btn" type="button" id="coach-play">Play</button>
+          <button class="btn" type="button" id="coach-stop" disabled>Stop playback</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="screen-training" hidden>
+      <div class="row-between">
+        <h2>English training</h2>
+        <span class="pill" id="training-status">Idle</span>
+      </div>
+      <fieldset id="training-mode" class="training-mode" hidden>
+        <legend class="small">Practice mode</legend>
+        <label><input type="radio" name="training-mode" value="free" checked /> Free Practice</label>
+        <label><input type="radio" name="training-mode" value="guided" /> Guided Practice</label>
+      </fieldset>
+      <div id="training-free">
+      <p class="muted small">Speak in any language. The coach translates it into natural English, or polishes your English when needed, while preserving your style.</p>
+      <button class="mic-big" id="training-mic">
+        <span class="mic-icon">🎙️</span>
+        <span class="mic-label">Start training</span>
+      </button>
+      <div class="talk-hint muted small" id="training-hint">Press <strong>Start training</strong> and grant microphone access.</div>
+      <button class="tool-row" type="button" id="training-mic-device">
+        <span class="tool-icon">🎙️</span>
+        <span class="tool-body">
+          <span class="tool-title">Microphone</span>
+          <span class="tool-desc" id="training-mic-device-desc">Tap to choose which microphone to use</span>
+        </span>
+        <span class="tool-chev">›</span>
+      </button>
+      <button class="tool-row" type="button" id="training-clear">
+        <span class="tool-icon">🧹</span>
+        <span class="tool-body">
+          <span class="tool-title">Clear session</span>
+          <span class="tool-desc">Remove all examples from this screen</span>
+        </span>
+      </button>
+      <div class="subtitles training-results" id="training-results"><div class="muted center">Nothing yet.</div></div>
+      </div>
+      <div id="training-guided" hidden>
+        <div class="row-between">
+          <h3>Guided Practice</h3>
+          <span class="pill" id="guided-status" role="status" aria-live="polite">Ready</span>
+        </div>
+        <label for="guided-register">Conversation</label>
+        <select id="guided-register">
+          <option value="customer">With a customer</option>
+          <option value="internal">With a colleague</option>
+        </select>
+        <p class="muted small">Audio is processed by the configured Azure service. This app does not save practice audio or transcripts. Provider retention policies apply.</p>
+        <div class="guided-actions">
+          <button class="btn primary" id="guided-start" type="button">🎙️ Start attempt</button>
+          <button class="btn primary" id="guided-finish" type="button" hidden>✓ Finish answer</button>
+          <button class="btn secondary" id="guided-cancel" type="button" hidden>Cancel</button>
+        </div>
+        <div id="guided-review" hidden>
+          <label for="guided-transcript">Recognised text</label>
+          <textarea id="guided-transcript" rows="5" maxlength="6000" spellcheck="true"></textarea>
+          <button class="btn primary" id="guided-coach" type="button">Get coaching</button>
+        </div>
+        <div id="guided-feedback" hidden>
+          <h4 id="guided-feedback-type"></h4>
+          <p id="guided-natural" class="training-message training-message-coach"></p>
+          <p id="guided-tip"></p>
+          <p id="guided-assessment" class="muted small"></p>
+        </div>
+        <p id="guided-aid"></p>
+        <div class="guided-actions">
+          <button class="btn secondary" id="guided-listen" type="button" hidden>🔈 Listen</button>
+          <button class="btn secondary" id="guided-hint" type="button" hidden>Reveal hint</button>
+          <button class="btn secondary" id="guided-answer" type="button" hidden>Reveal answer</button>
+          <button class="btn primary" id="guided-retry" type="button" hidden>Try again</button>
+          <button class="btn secondary" id="guided-new" type="button" hidden>New thought</button>
+        </div>
+        <audio controls aria-label="Synthetic British English example" hidden></audio>
+        <p class="muted small">Model audio: synthetic voice</p>
+        <p id="guided-notice" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="screen" id="screen-chats" hidden>
+      <div class="split">
+        <aside class="side">
+          <div class="side-head">
+            <h2>Peers</h2>
+            <input id="peer-search" placeholder="Search users…" />
+          </div>
+          <ul class="peer-list" id="peer-list"></ul>
+        </aside>
+        <section class="content">
+          <div class="thread" id="chat-thread">
+            <div class="muted center">Pick a peer to start.</div>
+          </div>
+          <form class="composer" id="chat-form" hidden>
+            <div class="composer-row">
+              <textarea id="chat-input" placeholder="Type in your language…" rows="2" required></textarea>
+              <button class="icon-btn" type="button" id="chat-mic" title="Dictate">🎙️</button>
+            </div>
+            <div class="composer-row muted">
+              <span>To <strong id="chat-peer-name"></strong> in <strong id="chat-peer-lang"></strong></span>
+              <button class="btn primary" type="submit">Send</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </section>
+
+    <section class="screen" id="screen-meetings" hidden>
+      <div class="row-between">
+        <h2>My meetings</h2>
+        <div class="row-gap">
+          <button class="btn secondary" id="join-open">Join by link</button>
+          <button class="btn primary" id="meeting-new">Start on-site meeting</button>
+        </div>
+      </div>
+      <ul class="meeting-list" id="meeting-list"><li class="muted">Loading…</li></ul>
+    </section>
+
+    <section class="screen" id="screen-meeting-room" hidden>
+      <div class="row-between">
+        <h2 id="room-title">Meeting</h2>
+        <span class="pill" id="room-status">…</span>
+      </div>
+      <div class="room">
+        <aside class="room-side">
+          <h3>Participants</h3>
+          <ul class="participant-list" id="participant-list"></ul>
+          <hr />
+          <div class="mic-panel">
+            <button class="btn primary mic-btn" id="mic-toggle" disabled>🎙️ Start speaking</button>
+            <p class="muted hint" id="mic-hint">Loading speech capabilities…</p>
+            <label class="row-gap small">
+              <input type="checkbox" id="tts-toggle" /> Speak translations for me
+            </label>
+          </div>
+          <div class="room-actions">
+            <button class="btn secondary" id="room-summary">Summarise so far</button>
+            <button class="btn danger" id="room-end" hidden>End meeting</button>
+            <button class="btn secondary" id="room-leave">Leave</button>
+          </div>
+        </aside>
+        <section class="stream">
+          <div class="subtitles" id="subtitles"><div class="muted center">Waiting for the first turn…</div></div>
+          <div id="summary-box" hidden>
+            <h3>Summary <span id="summary-lang" class="pill"></span></h3>
+            <p id="summary-body"></p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section class="screen" id="screen-join" hidden>
+      <h1>Join meeting</h1>
+      <p class="muted" id="join-meeting-hint">Choose the language for translated text and speech.</p>
+      <label class="stacked">
+        <span>Translate text and speech into</span>
+        <select id="join-language"></select>
+      </label>
+      <button class="btn primary" id="join-submit">Join now</button>
+      <p class="muted small">You'll receive live translated subtitles and optional voice playback in your language.</p>
+    </section>
+  </main>
+
+  <dialog id="qr-dialog" class="dialog">
+    <form method="dialog">
+      <h2>Share this meeting</h2>
+      <img id="qr-img" alt="QR code with meeting join link" />
+      <p class="muted small">Or copy the link:</p>
+      <input id="qr-url" readonly onclick="this.select()" />
+      <div class="row-gap end">
+        <button class="btn secondary" id="qr-copy" type="button">Copy link</button>
+        <button class="btn primary" type="submit">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="join-dialog" class="dialog">
+    <form method="dialog" id="join-form">
+      <h2>Join by link</h2>
+      <label class="stacked">
+        <span>Paste join URL or token</span>
+        <input id="join-input" required autofocus />
+      </label>
+      <div class="row-gap end">
+        <button class="btn secondary" type="submit">Cancel</button>
+        <button class="btn primary" type="button" id="join-go">Continue</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="mic-device-dialog" class="dialog">
+    <form method="dialog" id="mic-device-form">
+      <h2>Microphone</h2>
+      <p class="muted small">Which microphone should the app listen through? "System default" follows whatever your browser picks — often not the Windows sound-panel default. Pick a specific device to force it.</p>
+      <div id="mic-device-list" class="lang-list"></div>
+      <div class="row-gap end">
+        <button class="btn secondary" type="submit">Cancel</button>
+        <button class="btn primary" type="button" id="mic-device-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="mode-dialog" class="dialog">
+    <form method="dialog" id="mode-form">
+      <h2>Recognition mode</h2>
+      <p class="muted small">Choose how the app understands your speech. Each mode is best for a different situation.</p>
+      <div id="mode-list" class="lang-list"></div>
+      <div class="row-gap end">
+        <button class="btn secondary" type="submit">Cancel</button>
+        <button class="btn primary" type="button" id="mode-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+</body>
+</html>

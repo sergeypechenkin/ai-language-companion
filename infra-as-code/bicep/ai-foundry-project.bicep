@@ -8,20 +8,11 @@ param location string = resourceGroup().location
 @minLength(2)
 param existingFoundryName string
 
-@description('The existing Bing grounding data account that is available to Foundry agents in this project.')
-@minLength(1)
-param existingBingAccountName string
-
 @description('The existing Application Insights instance to log token usage in this project.')
 @minLength(1)
 param existingWebApplicationInsightsResourceName string
 
 // ---- Existing resources ----
-
-#disable-next-line BCP081
-resource bingAccount 'Microsoft.Bing/accounts@2025-05-01-preview' existing = {
-  name: existingBingAccountName
-}
 
 resource applicationInsights 'Microsoft.Insights/components@2020-02-02' existing = {
   name: existingWebApplicationInsightsResourceName
@@ -40,8 +31,8 @@ resource foundry 'Microsoft.CognitiveServices/accounts@2025-06-01' existing  = {
       type: 'SystemAssigned'
     }
     properties: {
-      description: 'Chat using internet data in your Foundry agent.'
-      displayName: 'Chat with Internet Data'
+      description: 'Private reasoning services for AI Translator.'
+      displayName: 'AI Translator'
     }
 
     @description('Connect this project to application insights for visualization of token usage.')
@@ -63,31 +54,20 @@ resource foundry 'Microsoft.CognitiveServices/accounts@2025-06-01' existing  = {
       }
     }
 
-    @description('Create project connection to Bing grounding data. Useful for future agents that get created.')
-    resource bingGroundingConnection 'connections' = {
-      name: replace(existingBingAccountName, '-', '')
-      properties: {
-        authType: 'ApiKey'
-        target: bingAccount.properties.endpoint
-        category: 'GroundingWithBingSearch'
-        metadata: {
-          type: 'bing_grounding'
-          ApiType: 'Azure'
-          ResourceId: bingAccount.id
-          location: bingAccount.location
-        }
-        credentials: {
-          key: bingAccount.listKeys().key1
-        }
-        isSharedToAll: false
-      }
-      dependsOn: [
-        applicationInsightsConnection  // Single thread changes to the project, else conflict errors tend to happen
-      ]
-    }
+  }
+}
+
+resource projectMonitoringReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(applicationInsights.id, foundry::project.id, 'Monitoring Reader')
+  scope: applicationInsights
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '43d0d8ad-25c7-4714-9337-8ba259a9fe05')
+    principalId: foundry::project.identity.principalId
+    principalType: 'ServicePrincipal'
   }
 }
 
 // ---- Outputs ----
 
 output aiAgentProjectName string = foundry::project.name
+output projectEndpoint string = foundry::project.properties.endpoints['AI Foundry API']

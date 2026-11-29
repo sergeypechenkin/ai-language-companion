@@ -61,21 +61,10 @@ public sealed class TranslatorService
         };
         req.Headers.Add("Ocp-Apim-Subscription-Region", _options.Region);
 
-        if (!string.IsNullOrEmpty(_options.Key))
-        {
-            // Classic key auth — used because Translator's Entra audience
-            // (api.cognitive.microsofttranslator.com) currently 400s from
-            // App Service IMDS. Speech works fine with Entra because its
-            // audience is cognitiveservices.azure.com.
-            req.Headers.Add("Ocp-Apim-Subscription-Key", _options.Key);
-        }
-        else
-        {
-            var token = await _credential
-                .GetTokenAsync(new TokenRequestContext(TokenScopes), cancellationToken)
-                .ConfigureAwait(false);
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
-        }
+        var token = await _credential
+            .GetTokenAsync(new TokenRequestContext(TokenScopes), cancellationToken)
+            .ConfigureAwait(false);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Token);
 
         using var res = await _http.SendAsync(req, cancellationToken).ConfigureAwait(false);
         if (!res.IsSuccessStatusCode)

@@ -32,11 +32,8 @@ public sealed class WebPubSubBroadcaster
             LanguageGroup(meetingId, language),
             UserGroup(meetingId, userId),
         };
-        var roles = groups.SelectMany(g => new[]
-        {
-            $"webpubsub.joinLeaveGroup.{g}",
-            $"webpubsub.sendToGroup.{g}",
-        }).ToArray();
+        // Receive-only: publishing is server-side so clients cannot forge events.
+        var roles = groups.Select(g => $"webpubsub.joinLeaveGroup.{g}").ToArray();
 
         return _client.GetClientAccessUri(
             expiresAfter: TimeSpan.FromMinutes(_options.ClientTokenLifetimeMinutes),
@@ -53,11 +50,7 @@ public sealed class WebPubSubBroadcaster
     public Uri GetInboxAccessUri(Guid userId)
     {
         var group = InboxGroup(userId);
-        var roles = new[]
-        {
-            $"webpubsub.joinLeaveGroup.{group}",
-            $"webpubsub.sendToGroup.{group}",
-        };
+        var roles = new[] { $"webpubsub.joinLeaveGroup.{group}" };
         return _client.GetClientAccessUri(
             expiresAfter: TimeSpan.FromMinutes(_options.ClientTokenLifetimeMinutes),
             userId: userId.ToString(),

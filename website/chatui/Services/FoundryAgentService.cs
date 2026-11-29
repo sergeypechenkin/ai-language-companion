@@ -22,6 +22,12 @@ public sealed class FoundryAgentService(
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    // The agent contract replies in snake_case (e.g. addressee_id).
+    private static readonly JsonSerializerOptions ResponseOptions = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+    };
+
     public async Task<AddresseeHint?> InferAddresseeAsync(
         AddresseeContext context,
         CancellationToken cancellationToken = default)
@@ -40,7 +46,7 @@ public sealed class FoundryAgentService(
 
         try
         {
-            return JsonSerializer.Deserialize<AddresseeHint>(raw, JsonOptions);
+            return JsonSerializer.Deserialize<AddresseeHint>(raw, ResponseOptions);
         }
         catch (JsonException ex)
         {
@@ -67,7 +73,7 @@ public sealed class FoundryAgentService(
 
         try
         {
-            var doc = JsonSerializer.Deserialize<SummariseResponse>(raw, JsonOptions);
+            var doc = JsonSerializer.Deserialize<SummariseResponse>(raw, ResponseOptions);
             return doc?.Summary;
         }
         catch (JsonException ex)
@@ -95,8 +101,8 @@ public sealed class FoundryAgentService(
         var sw = Stopwatch.StartNew();
         var agent = agentResolver.GetAgent();
         var innerAgent = agent.GetService<ChatClientAgent>()!;
-        var session = await innerAgent.CreateSessionAsync().ConfigureAwait(false);
-        var response = await agent.RunAsync(input, session).ConfigureAwait(false);
+        var session = await innerAgent.CreateSessionAsync(cancellationToken).ConfigureAwait(false);
+        var response = await agent.RunAsync(input, session, cancellationToken: cancellationToken).ConfigureAwait(false);
         var raw = response?.ToString();
         sw.Stop();
 
@@ -136,7 +142,7 @@ public sealed class FoundryAgentService(
 
         try
         {
-            var doc = JsonSerializer.Deserialize<CivilizeResponse>(raw, JsonOptions);
+            var doc = JsonSerializer.Deserialize<CivilizeResponse>(raw, ResponseOptions);
             return string.IsNullOrWhiteSpace(doc?.Text) ? null : doc!.Text;
         }
         catch (JsonException ex)

@@ -27,6 +27,10 @@ public class SpeechController(
     private static readonly string[] CognitiveServicesScopes =
         ["https://cognitiveservices.azure.com/.default"];
 
+    private static readonly System.Text.RegularExpressions.Regex VoiceNamePattern = new(
+        @"^(?<lang>[A-Za-z]{2,3}-[A-Za-z0-9]{2,8})-[A-Za-z0-9-]+$",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     [HttpGet("token")]
     public async Task<ActionResult<SpeechTokenResponse>> GetToken(CancellationToken ct)
     {
@@ -58,10 +62,11 @@ public class SpeechController(
         // Truncate to keep synth latency + billable characters bounded.
         var text = request.Text.Length > 800 ? request.Text[..800] : request.Text;
         var voice = request.Voice;
-        var lang = voice[..voice.LastIndexOf('-', voice.IndexOf('N') - 1 < 0 ? voice.Length - 1 : voice.IndexOf('N') - 1)];
-        // Fall back to a simple bcp47 extraction (voice names look like `ru-RU-SvetlanaNeural`).
-        var dashParts = voice.Split('-');
-        if (dashParts.Length >= 2) lang = $"{dashParts[0]}-{dashParts[1]}";
+        // Voice names look like `ru-RU-SvetlanaNeural`; the first two segments are the locale.
+        var voiceMatch = VoiceNamePattern.Match(voice);
+        if (!voiceMatch.Success)
+            return BadRequest("voice must look like 'xx-XX-NameNeural'");
+        var lang = voiceMatch.Groups["lang"].Value;
 
         activity?.SetTag("aitr.voice", voice);
         activity?.SetTag("aitr.language", lang);

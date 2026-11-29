@@ -13,6 +13,9 @@ param baseName string
 @minLength(4)
 param logAnalyticsWorkspaceName string
 
+@description('When true, public ingestion is disabled and telemetry flows through Azure Monitor private link.')
+param enablePrivateNetworking bool = true
+
 // ---- Existing resources ----
 
 resource logAnalyticsWorkspace 'Microsoft.OperationalInsights/workspaces@2025-02-01' existing = {
@@ -30,7 +33,7 @@ resource applicationInsights 'Microsoft.Insights/components@2020-02-02' = {
     WorkspaceResourceId: logAnalyticsWorkspace.id
     RetentionInDays: 90
     IngestionMode: 'LogAnalytics'
-    publicNetworkAccessForIngestion: 'Disabled'
+    publicNetworkAccessForIngestion: enablePrivateNetworking ? 'Disabled' : 'Enabled'
     publicNetworkAccessForQuery: 'Enabled'
   }
 }

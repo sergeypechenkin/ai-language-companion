@@ -168,7 +168,8 @@ public sealed class TransientSessionStore
                     JoinedAt = DateTimeOffset.UtcNow,
                 };
                 _participants.Add(participant);
-                meeting.Participants.Add(participant);
+                // Replace (never mutate) the list so lock-free readers keep a stable snapshot.
+                meeting.Participants = [.. meeting.Participants, participant];
             }
             participant.Language = language;
             participant.LeftAt = null;

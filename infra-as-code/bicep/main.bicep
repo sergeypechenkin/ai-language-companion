@@ -137,6 +137,7 @@ module deployApplicationInsights 'application-insights.bicep' = {
     location: location
     baseName: baseName
     logAnalyticsWorkspaceName: logAnalyticsWorkspace.name
+    enablePrivateNetworking: enablePrivateNetworking
   }
 }
 

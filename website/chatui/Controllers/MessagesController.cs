@@ -16,6 +16,7 @@ namespace chatui.Controllers;
 [Route("api/conversations/{conversationId:guid}/messages")]
 public class MessagesController(
     IUserContext userContext,
+    IUserProfileStore profiles,
     TransientSessionStore sessions,
     TranslatorService translator,
     WebPubSubBroadcaster broadcaster,
@@ -57,7 +58,11 @@ public class MessagesController(
             return NotFound();
         }
 
-        var peer = conversation.UserAId == me.Id ? conversation.UserB : conversation.UserA;
+        // The conversation's navigation property is a snapshot from creation time;
+        // reload the recipient so a changed preferred language is honoured.
+        var peerSnapshot = conversation.UserAId == me.Id ? conversation.UserB : conversation.UserA;
+        var peerId = conversation.UserAId == me.Id ? conversation.UserBId : conversation.UserAId;
+        var peer = await profiles.GetByIdAsync(peerId, cancellationToken).ConfigureAwait(false) ?? peerSnapshot;
         var targetLanguage = string.IsNullOrWhiteSpace(request.TargetLanguage)
             ? peer.PreferredLanguage
             : request.TargetLanguage!;

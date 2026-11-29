@@ -5,8 +5,8 @@
   "metadata": {
     "_generator": {
       "name": "bicep",
-      "version": "0.46.1.21595",
-      "templateHash": "16045627668561829120"
+      "version": "0.49.2.45890",
+      "templateHash": "7908957791146702125"
     }
   },
   "parameters": {
@@ -106,8 +106,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.46.1.21595",
-              "templateHash": "5995524218789859704"
+              "version": "0.49.2.45890",
+              "templateHash": "11460371185691153997"
             }
           },
           "parameters": {
@@ -327,8 +327,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "14714251178187098957"
+                      "version": "0.49.2.45890",
+                      "templateHash": "9338252495387872936"
                     }
                   },
                   "parameters": {
@@ -599,8 +599,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "10082799141732503667"
+                      "version": "0.49.2.45890",
+                      "templateHash": "13271096912946732229"
                     }
                   },
                   "parameters": {
@@ -719,6 +719,9 @@
                   },
                   "logAnalyticsWorkspaceName": {
                     "value": "[if(contains(parameters('baseName'), '-'), format('log-{0}', parameters('baseName')), 'log-workload')]"
+                  },
+                  "enablePrivateNetworking": {
+                    "value": "[parameters('enablePrivateNetworking')]"
                   }
                 },
                 "template": {
@@ -727,8 +730,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "17766763763539130662"
+                      "version": "0.49.2.45890",
+                      "templateHash": "3803887887618928043"
                     }
                   },
                   "parameters": {
@@ -754,6 +757,13 @@
                       "metadata": {
                         "description": "The name of the workload's existing Log Analytics workspace."
                       }
+                    },
+                    "enablePrivateNetworking": {
+                      "type": "bool",
+                      "defaultValue": true,
+                      "metadata": {
+                        "description": "When true, public ingestion is disabled and telemetry flows through Azure Monitor private link."
+                      }
                     }
                   },
                   "resources": [
@@ -768,7 +778,7 @@
                         "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName'))]",
                         "RetentionInDays": 90,
                         "IngestionMode": "LogAnalytics",
-                        "publicNetworkAccessForIngestion": "Disabled",
+                        "publicNetworkAccessForIngestion": "[if(parameters('enablePrivateNetworking'), 'Disabled', 'Enabled')]",
                         "publicNetworkAccessForQuery": "Enabled"
                       }
                     }
@@ -817,8 +827,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "1148992660596594480"
+                      "version": "0.49.2.45890",
+                      "templateHash": "15922624620649558053"
                     }
                   },
                   "parameters": {
@@ -971,8 +981,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "7681226893365743442"
+                      "version": "0.49.2.45890",
+                      "templateHash": "2535309597399767838"
                     }
                   },
                   "parameters": {
@@ -1135,8 +1145,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "7756286365369870119"
+                      "version": "0.49.2.45890",
+                      "templateHash": "7132945931966271424"
                     }
                   },
                   "parameters": {
@@ -1292,8 +1302,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "11516846123611395689"
+                      "version": "0.49.2.45890",
+                      "templateHash": "17056710391888724638"
                     }
                   },
                   "parameters": {
@@ -1506,8 +1516,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "13679730278597149354"
+                      "version": "0.49.2.45890",
+                      "templateHash": "16236483814678087814"
                     }
                   },
                   "parameters": {
@@ -1776,8 +1786,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "9811711191605408459"
+                      "version": "0.49.2.45890",
+                      "templateHash": "10114670187329914868"
                     }
                   },
                   "parameters": {
@@ -2016,8 +2026,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "13051766757561608076"
+                      "version": "0.49.2.45890",
+                      "templateHash": "15971190139657202568"
                     }
                   },
                   "parameters": {
@@ -2360,8 +2370,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "8200302126604735236"
+                      "version": "0.49.2.45890",
+                      "templateHash": "3605394393358605828"
                     }
                   },
                   "parameters": {
@@ -2404,7 +2414,7 @@
                     }
                   },
                   "variables": {
-                    "$fxv#0": "<policies>\r\n  <inbound>\r\n    <base />\r\n    <validate-azure-ad-token tenant-id=\"__TENANT_ID__\" failed-validation-httpcode=\"401\">\r\n      <client-application-ids>\r\n        <application-id>__APP_CLIENT_ID__</application-id>\r\n      </client-application-ids>\r\n      <audiences>\r\n        <audience>https://ai.azure.com</audience>\r\n        <audience>https://ai.azure.com/</audience>\r\n      </audiences>\r\n    </validate-azure-ad-token>\r\n    <choose>\r\n      <when condition='@(context.Request.Method == \"POST\" &amp;&amp; context.Request.Url.Path.EndsWith(\"/responses\"))'>\r\n        <llm-emit-token-metric namespace=\"AITranslator.Gateway\">\r\n          <dimension name=\"API ID\" />\r\n          <dimension name=\"Operation ID\" />\r\n          <dimension name=\"Subscription ID\" />\r\n          <dimension name=\"Department\" value='@(context.Subscription != null &amp;&amp; context.Subscription.Id == \"__FINANCE_SUBSCRIPTION_ID__\" ? \"Finance Dep\" : \"Unallocated\")' />\r\n        </llm-emit-token-metric>\r\n      </when>\r\n    </choose>\r\n    <set-header name=\"Ocp-Apim-Subscription-Key\" exists-action=\"delete\" />\r\n    <set-query-parameter name=\"subscription-key\" exists-action=\"delete\" />\r\n  </inbound>\r\n  <backend>\r\n    <forward-request timeout=\"240\" buffer-response=\"false\" />\r\n  </backend>\r\n  <outbound><base /></outbound>\r\n  <on-error><base /></on-error>\r\n</policies>",
+                    "$fxv#0": "<policies>\n  <inbound>\n    <base />\n    <validate-azure-ad-token tenant-id=\"__TENANT_ID__\" failed-validation-httpcode=\"401\">\n      <client-application-ids>\n        <application-id>__APP_CLIENT_ID__</application-id>\n      </client-application-ids>\n      <audiences>\n        <audience>https://ai.azure.com</audience>\n        <audience>https://ai.azure.com/</audience>\n      </audiences>\n    </validate-azure-ad-token>\n    <choose>\n      <when condition='@(context.Request.Method == \"POST\" &amp;&amp; context.Request.Url.Path.EndsWith(\"/responses\"))'>\n        <llm-emit-token-metric namespace=\"AITranslator.Gateway\">\n          <dimension name=\"API ID\" />\n          <dimension name=\"Operation ID\" />\n          <dimension name=\"Subscription ID\" />\n          <dimension name=\"Department\" value='@(context.Subscription != null &amp;&amp; context.Subscription.Id == \"__FINANCE_SUBSCRIPTION_ID__\" ? \"Finance Dep\" : \"Unallocated\")' />\n        </llm-emit-token-metric>\n      </when>\n    </choose>\n    <set-header name=\"Ocp-Apim-Subscription-Key\" exists-action=\"delete\" />\n    <set-query-parameter name=\"subscription-key\" exists-action=\"delete\" />\n  </inbound>\n  <backend>\n    <forward-request timeout=\"240\" buffer-response=\"false\" />\n  </backend>\n  <outbound><base /></outbound>\n  <on-error><base /></on-error>\n</policies>",
                     "$fxv#1": {
                       "version": "Notebook/1.0",
                       "items": [
@@ -2744,8 +2754,8 @@
                           "metadata": {
                             "_generator": {
                               "name": "bicep",
-                              "version": "0.46.1.21595",
-                              "templateHash": "11340613398974940492"
+                              "version": "0.49.2.45890",
+                              "templateHash": "82210017400599447"
                             }
                           },
                           "parameters": {
@@ -2824,7 +2834,7 @@
                               "name": "[format('{0}/{1}', parameters('gatewayName'), 'policy')]",
                               "properties": {
                                 "format": "rawxml",
-                                "value": "<policies>\r\n  <inbound />\r\n  <backend><forward-request timeout=\"240\" buffer-response=\"false\" /></backend>\r\n  <outbound />\r\n  <on-error />\r\n</policies>\r\n"
+                                "value": "<policies>\n  <inbound />\n  <backend><forward-request timeout=\"240\" buffer-response=\"false\" /></backend>\n  <outbound />\n  <on-error />\n</policies>\n"
                               }
                             }
                           ]
@@ -2960,8 +2970,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "17716702743283272400"
+                      "version": "0.49.2.45890",
+                      "templateHash": "8964316016774454463"
                     }
                   },
                   "parameters": {
@@ -3467,8 +3477,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "14414620469557593842"
+                      "version": "0.49.2.45890",
+                      "templateHash": "15698737572147044412"
                     }
                   },
                   "parameters": {
@@ -3580,8 +3590,8 @@
                   "metadata": {
                     "_generator": {
                       "name": "bicep",
-                      "version": "0.46.1.21595",
-                      "templateHash": "9483363439713304492"
+                      "version": "0.49.2.45890",
+                      "templateHash": "5396157071037984767"
                     }
                   },
                   "resources": []

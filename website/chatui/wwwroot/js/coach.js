@@ -24,9 +24,10 @@
         "de-DE": "de-DE-KatjaNeural", "it-IT": "it-IT-ElsaNeural", "pt-BR": "pt-BR-FranciscaNeural",
         "ja-JP": "ja-JP-NanamiNeural", "zh-CN": "zh-CN-XiaoxiaoNeural"
     };
-    let controller, audio, audioUrl;
+    let controller, audio, audioUrl, blocked = false;
 
     function releaseAudio() {
+        blocked = false;
         if (audio) { audio.onplaying = audio.onended = audio.onerror = null; audio.pause(); audio = null; }
         if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
     }
@@ -40,6 +41,28 @@
     }
 
     async function playResult(automatic = false) {
+        if (audio && blocked) {
+            const id = playbackId;
+            blocked = false;
+            stop.disabled = false;
+            play.disabled = true;
+            status.textContent = "Starting playback…";
+            try {
+                await audio.play();
+            } catch (error) {
+                if (id !== playbackId || error?.name === "AbortError") return;
+                if (error?.name === "NotAllowedError") {
+                    blocked = true;
+                    stop.disabled = true;
+                    play.disabled = recording || processing;
+                    status.textContent = "Playback was blocked by the browser. Press Play to listen.";
+                } else {
+                    stopPlayback();
+                    status.textContent = "Playback failed. Press Play to try again; your text is retained.";
+                }
+            }
+            return;
+        }
         stopPlayback();
         const voice = Voices[resultLanguage];
         if (!voice) {
@@ -81,11 +104,16 @@
             await audio.play();
         } catch (error) {
             if (id !== playbackId || error?.name === "AbortError") return;
-            fail(error?.name === "NotAllowedError" && automatic
-                ? "Autoplay unavailable. Press Play to listen."
-                : error?.name === "NotAllowedError"
-                    ? "Playback was blocked by the browser. Press Play to listen."
-                    : "Playback failed. Press Play to try again; your text is retained.");
+            if (error?.name === "NotAllowedError" && audio) {
+                blocked = true;
+                stop.disabled = true;
+                play.disabled = recording || processing;
+                status.textContent = automatic
+                    ? "Autoplay unavailable. Press Play to listen."
+                    : "Playback was blocked by the browser. Press Play to listen.";
+                return;
+            }
+            fail("Playback failed. Press Play to try again; your text is retained.");
         }
     }
 

@@ -16,36 +16,48 @@ function setup() {
     }]));
     elements["coach-language"].value = "es-ES";
     elements["coach-speech-language"].value = "en-US";
-    let recognition, spoken, timer;
+    let recognition;
     class Recognition {
         constructor() { recognition = this; }
         start() {}
         stop() { this.onend(); }
     }
-    class Utterance { constructor(text) { this.text = text; } }
-    const synth = {
-        cancels: 0,
-        getVoices: () => [], cancel() { this.cancels++; },
-        speak(utterance) { spoken = utterance; }
-    };
-    const requests = [];
-    let respond;
+    const audios = [], urls = { created: [], revoked: [] };
+    let playResult = () => Promise.resolve();
+    class Audio {
+        constructor(url) { this.url = url; this.paused = false; audios.push(this); }
+        play() { return playResult(); }
+        pause() { this.paused = true; }
+    }
+    const requests = [], ttsRequests = [];
+    let respond, respondTts;
     const fetch = (url, options) => {
+        if (url === "/api/speech/tts") {
+            ttsRequests.push({ url, ...options });
+            return new Promise((resolve, reject) => {
+                respondTts = resolve;
+                options.signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+            });
+        }
         requests.push({ url, ...options });
         return new Promise(resolve => { respond = resolve; });
     };
     const context = {
-        window: { SpeechRecognition: Recognition, speechSynthesis: synth, SpeechSynthesisUtterance: Utterance },
+        window: { SpeechRecognition: Recognition },
         document: { getElementById: id => elements[id] },
-        SpeechSynthesisUtterance: Utterance, fetch,
-        setTimeout: fn => { timer = fn; return 1; }, clearTimeout: () => { timer = null; }
+        Audio, AbortController, fetch,
+        URL: { createObjectURL: () => { const u = `blob:${urls.created.length}`; urls.created.push(u); return u; },
+            revokeObjectURL: u => urls.revoked.push(u) }
     };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../wwwroot/js/coach.js"), "utf8"), context);
-    return { elements, requests, synth, get recognition() { return recognition; },
-        get spoken() { return spoken; }, get timer() { return timer; },
+    const tick = () => new Promise(resolve => setImmediate(resolve));
+    return { elements, requests, ttsRequests, audios, urls, tick, get recognition() { return recognition; },
+        setPlay: fn => { playResult = fn; },
         respond: (ok, data) => respond({ ok, json: async () => ({ data }) }),
         respondError: body => respond({ ok: false, json: async () => body }),
-        respondInvalidJson: () => respond({ ok: false, json: async () => { throw new SyntaxError("Invalid JSON"); } }) };
+        respondInvalidJson: () => respond({ ok: false, json: async () => { throw new SyntaxError("Invalid JSON"); } }),
+        ttsOk: () => respondTts({ ok: true, blob: async () => "audio" }),
+        ttsFail: () => respondTts({ ok: false, blob: async () => "" }) };
 }
 
 test("typed input waits for Send, sends selected language once, and plays only on demand", async () => {
@@ -66,16 +78,24 @@ test("typed input waits for Send, sends selected language once, and plays only o
     assert.equal(e["coach-original"].textContent, "Hello");
     assert.equal(e["coach-improved"].textContent, "Hola");
     assert.equal(e["coach-improved"].lang, "es-ES");
-    assert.equal(app.spoken, undefined);
+    assert.equal(app.ttsRequests.length, 0);
     e["coach-play"].fire("click");
-    assert.equal(app.spoken.text, "Hola");
-    assert.equal(app.spoken.lang, "es-ES");
+    assert.equal(app.ttsRequests.length, 1);
+    assert.deepEqual(JSON.parse(app.ttsRequests[0].body),
+        { text: "Hola", language: "es-ES", voice: "es-ES-ElviraNeural" });
+    app.ttsOk();
+    await app.tick();
+    assert.equal(app.audios.length, 1);
+    assert.equal(e["coach-stop"].disabled, false);
     e["coach-stop"].fire("click");
     assert.equal(e["coach-stop"].disabled, true);
+    assert.deepEqual(app.urls.revoked, app.urls.created);
+    assert.equal(app.audios[0].paused, true);
 });
 
-test("dictation remains editable, waits for Send and falls back when autoplay cannot start", async () => {
+test("dictation remains editable, waits for Send and shows Play-to-listen when autoplay is blocked", async () => {
     const app = setup(), e = app.elements;
+    app.setPlay(() => Promise.reject(Object.assign(new Error("blocked"), { name: "NotAllowedError" })));
     e["coach-record"].fire("click");
     assert.equal(app.recognition.lang, "en-US");
     const alternative = [{ transcript: "Hello" }];
@@ -88,15 +108,53 @@ test("dictation remains editable, waits for Send and falls back when autoplay ca
     const pending = e["coach-form"].fire("submit");
     app.respond(true, "Hola");
     await pending;
-    assert.equal(app.spoken.lang, "es-ES");
-    app.timer();
+    assert.equal(JSON.parse(app.ttsRequests[0].body).voice, "es-ES-ElviraNeural");
+    app.ttsOk();
+    await app.tick();
     assert.match(e["coach-status"].textContent, /Autoplay unavailable/);
     assert.equal(e["coach-play"].disabled, false);
+    assert.deepEqual(app.urls.revoked, app.urls.created);
+    app.setPlay(() => Promise.resolve());
     e["coach-play"].fire("click");
-    app.spoken.onstart();
+    app.ttsOk();
+    await app.tick();
+    app.audios[1].onplaying();
     assert.equal(e["coach-status"].textContent, "Playing.");
-    app.spoken.onend();
+    app.audios[1].onended();
     assert.equal(e["coach-play"].disabled, false);
+    assert.equal(e["coach-status"].textContent, "Playback finished.");
+});
+
+test("TTS failures are visible, retryable and keep the result", async () => {
+    const app = setup(), e = app.elements;
+    e["coach-input"].value = "Hello";
+    const pending = e["coach-form"].fire("submit");
+    app.respond(true, "Hola");
+    await pending;
+    e["coach-play"].fire("click");
+    app.ttsFail();
+    await app.tick();
+    assert.match(e["coach-status"].textContent, /Playback failed\. Press Play to try again/);
+    assert.equal(e["coach-play"].disabled, false);
+    assert.equal(e["coach-improved"].textContent, "Hola");
+    assert.equal(e["coach-input"].value, "Hello");
+    e["coach-play"].fire("click");
+    assert.equal(app.ttsRequests.length, 2);
+});
+
+test("every supported language maps to an explicit neural voice", async () => {
+    const app = setup(), e = app.elements;
+    const expected = { "en-US": "en-US-AvaMultilingualNeural", "fr-FR": "fr-FR-DeniseNeural", "ja-JP": "ja-JP-NanamiNeural" };
+    e["coach-input"].value = "Hello";
+    for (const [lang, voice] of Object.entries(expected)) {
+        e["coach-language"].value = lang;
+        const pending = e["coach-form"].fire("submit");
+        app.respond(true, "Text");
+        await pending;
+        e["coach-play"].fire("click");
+        assert.equal(JSON.parse(app.ttsRequests.at(-1).body).voice, voice);
+        e["coach-stop"].fire("click");
+    }
 });
 
 test("request and dictation errors retain input and previous results", async () => {
@@ -130,11 +188,11 @@ test("replacing a dictated draft is typed input and recording stops playback", a
     const pending = e["coach-form"].fire("submit");
     app.respond(true, "Replacement");
     await pending;
-    assert.equal(app.spoken, undefined);
+    assert.equal(app.ttsRequests.length, 0);
     e["coach-play"].fire("click");
-    const cancels = app.synth.cancels;
+    assert.equal(app.ttsRequests[0].signal.aborted, false);
     e["coach-record"].fire("click");
-    assert.equal(app.synth.cancels, cancels + 1);
+    assert.equal(app.ttsRequests[0].signal.aborted, true);
     assert.equal(e["coach-play"].disabled, true);
     app.recognition.onend();
     assert.equal(e["coach-play"].disabled, false);
@@ -186,14 +244,15 @@ test("resubmitting an unchanged dictated draft autoplays in the newly selected l
     let pending = e["coach-form"].fire("submit");
     app.respond(true, "Hola");
     await pending;
-    const firstPlayback = app.spoken;
+    assert.equal(app.ttsRequests.length, 1);
     e["coach-language"].value = "fr-FR";
     pending = e["coach-form"].fire("submit");
     app.respond(true, "Bonjour");
     await pending;
-    assert.notEqual(app.spoken, firstPlayback);
-    assert.equal(app.spoken.text, "Bonjour");
-    assert.equal(app.spoken.lang, "fr-FR");
+    assert.equal(app.ttsRequests.length, 2);
+    assert.equal(app.ttsRequests[0].signal.aborted, true);
+    assert.deepEqual(JSON.parse(app.ttsRequests[1].body),
+        { text: "Bonjour", language: "fr-FR", voice: "fr-FR-DeniseNeural" });
     assert.equal(e["coach-improved"].lang, "fr-FR");
 });
 
@@ -207,7 +266,6 @@ test("clearing a submitted dictated draft resets autoplay for the next typed dra
     let pending = e["coach-form"].fire("submit");
     app.respond(true, "Hola");
     await pending;
-    const firstPlayback = app.spoken;
     e["coach-input"].value = "";
     e["coach-input"].fire("input");
     e["coach-input"].value = "Typed draft";
@@ -215,37 +273,35 @@ test("clearing a submitted dictated draft resets autoplay for the next typed dra
     pending = e["coach-form"].fire("submit");
     app.respond(true, "Texto escrito");
     await pending;
-    assert.equal(app.spoken, firstPlayback);
+    assert.equal(app.ttsRequests.length, 1);
 });
 
 for (const started of [false, true]) {
-    test(`switching to Chat resets ${started ? "active" : "starting"} playback without losing the result`, async () => {
+    test(`switching to Chat cancels ${started ? "active" : "pending"} synthesis without losing the result`, async () => {
         const app = setup(), e = app.elements;
         e["coach-input"].value = "Hello";
         const pending = e["coach-form"].fire("submit");
         app.respond(true, "Hola");
         await pending;
         e["coach-play"].fire("click");
-        const utterance = app.spoken;
-        const timeout = app.timer;
-        if (started) utterance.onstart();
-        const cancels = app.synth.cancels;
+        if (started) {
+            app.ttsOk();
+            await app.tick();
+        }
+        const request = app.ttsRequests[0];
         e["chat-mode"].fire("click");
-        assert.equal(app.synth.cancels, cancels + 1);
-        assert.equal(app.timer, null);
+        assert.equal(request.signal.aborted, true);
         assert.equal(e["coach-stop"].disabled, true);
         assert.equal(e["coach-play"].disabled, false);
-        utterance.onstart();
-        utterance.onend();
-        utterance.onerror();
-        timeout();
+        if (!started) app.ttsOk();
+        await app.tick();
+        assert.deepEqual(app.urls.revoked, app.urls.created);
+        if (started) assert.equal(app.audios[0].paused, true);
+        else assert.equal(app.audios.length, 0);
         e["coach-mode"].fire("click");
         assert.equal(e["coach-status"].textContent, "Playback stopped.");
         assert.equal(e["coach-original"].textContent, "Hello");
         assert.equal(e["coach-improved"].textContent, "Hola");
-        e["coach-play"].fire("click");
-        assert.notEqual(app.spoken, utterance);
-        assert.equal(app.spoken.text, "Hola");
     });
 }
 
